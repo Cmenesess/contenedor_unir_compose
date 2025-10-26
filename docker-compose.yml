@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: fintech-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - fintech
+
+  backend:
+    build: ./backend
+    container_name: fintech-backend
+    environment:
+      PORT: 5000
+      DB_HOST: db
+      DB_USER: root
+      DB_PASS: ${MYSQL_ROOT_PASSWORD}
+      DB_NAME: ${MYSQL_DATABASE}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT}:5000"
+    restart: unless-stopped
+    networks:
+      - fintech
+
+  frontend:
+    build: ./frontend
+    container_name: fintech-frontend
+    environment:
+      # El frontend se comunica con el backend dentro de la red Docker
+      VITE_API_URL: http://backend:5000
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT}:3000"
+    networks:
+      - fintech
+
+networks:
+  fintech:
+    driver: bridge
